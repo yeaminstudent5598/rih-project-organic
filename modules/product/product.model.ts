@@ -38,11 +38,9 @@ const productSchema = new Schema<IProduct, IProductModel>(
       type: String, 
       required: [true, 'Image URL is required'] 
     },
-    // === Cloudinary Public ID (ডিলিট করার জন্য) ===
     imagePublicId: {
       type: String,
     },
-    // ============================================
     status: {
       type: String,
       enum: ['Active', 'Draft', 'Out of Stock'],
@@ -51,7 +49,7 @@ const productSchema = new Schema<IProduct, IProductModel>(
     rating: { type: Number, default: 0, min: 0, max: 5 },
     reviewsCount: { type: Number, default: 0 },
     weight: { type: String },
-    ingredients: [ { type: String } ]
+    ingredients: [{ type: String }]
   },
   {
     timestamps: true,
@@ -66,7 +64,17 @@ const productSchema = new Schema<IProduct, IProductModel>(
   }
 );
 
-// Stock Middleware (unchanged)
+// ✅ MongoDB Full-Text Search Index
+productSchema.index(
+  { name: 'text', description: 'text', category: 'text' },
+  { weights: { name: 10, category: 5, description: 1 }, name: 'product_text_search' }
+);
+
+// ✅ Performance Index for common queries
+productSchema.index({ category: 1, status: 1 });
+productSchema.index({ status: 1, createdAt: -1 });
+
+// Stock Middleware
 productSchema.pre('save', function (next) {
   if (this.isModified('stock') && this.stock === 0) {
     this.status = 'Out of Stock';
