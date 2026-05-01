@@ -18,18 +18,18 @@ export const createOrderController = async (req: NextRequest) => {
   let userId = null;
   const authHeader = req.headers.get('authorization');
   
-  if (authHeader) {
+  if (authHeader && authHeader.startsWith('Bearer ')) {
     const token = authHeader.split(' ')[1];
-    if (token) {
+    if (token && token !== 'undefined' && token !== 'null') {
       try {
-        // টোকেন ডিকোড করে userId নেওয়া হচ্ছে
+        // টোকেন ডিকোড করে userId নেওয়া হচ্ছে
         const decoded = verifyJwtToken(token) as { userId: string, role: string } | null;
         if (decoded) {
           userId = decoded.userId;
         }
       } catch (err) {
         // টোকেন ইনভ্যালিড হলেও অর্ডার আটকাবো না, গেস্ট হিসেবে কাউন্ট হবে
-        console.log("Invalid token during order creation, proceeding as guest.");
+        console.log("Invalid or expired token during order creation, proceeding as guest.");
       }
     }
   }
@@ -37,7 +37,7 @@ export const createOrderController = async (req: NextRequest) => {
   // ৩. অর্ডার ডাটা তৈরি করা
   const orderData = {
     ...validationResult.data,
-    user: userId, // এখানে এখন userId বসবে যদি লগইন করা থাকে
+    user: userId, // এখানে এখন userId বসবে যদি লগইন করা থাকে, নইলে null হবে
   };
 
   // ৪. সার্ভিস কল
