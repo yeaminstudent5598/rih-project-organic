@@ -44,6 +44,11 @@ const nextConfig: NextConfig = {
         hostname: 'images.unsplash.com', // আগের ব্যানারের জন্য
         pathname: '/**',
       },
+      {
+        protocol: 'https',
+        hostname: 'lh3.googleusercontent.com',
+        pathname: '/**', // এই ডোমেইনের ভেতরের সব পাথ অ্যালাও করার জন্য
+      },
     ],
   },
 };
