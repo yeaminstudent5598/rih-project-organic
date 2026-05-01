@@ -2,14 +2,30 @@ import Order from './order.model';
 import { IOrder, TOrderStatus } from './order.interface';
 // ✅ FIX: Import Product model to ensure Schema is registered before populate works
 import '@/modules/product/product.model'; 
+import Product from '@/modules/product/product.model';
 
 // Create Order (COD)
-const createOrderInDB = async (orderData: any): Promise<IOrder> => {
-  // If COD, Payment Status is Pending by default
-  const newOrder = await Order.create({
-    ...orderData,
-    paymentStatus: 'Pending',
-  });
+const createOrderInDB = async (orderData: any) => {
+  const newOrder = await Order.create(orderData);
+
+  // ২. প্রোডাক্টের স্টক কমানো (Stock Update Logic)
+  if (newOrder && newOrder.items && newOrder.items.length > 0) {
+    for (const item of newOrder.items) {
+      await Product.findByIdAndUpdate(
+        item.product,
+        { $inc: { stock: -item.quantity } },
+        { new: true }
+      );
+    }
+  }
+
+  if (orderData.user) {
+    await Cart.findOneAndUpdate(
+      { user: orderData.user },
+      { $set: { items: [], totalPrice: 0, totalItems: 0 } } // কার্ট রিসেট
+    );
+  }
+
   return newOrder;
 };
 
