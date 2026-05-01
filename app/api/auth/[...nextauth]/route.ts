@@ -1,107 +1,83 @@
-import NextAuth from "next-auth";
-import { NextAuthOptions, Session, User, Account } from "next-auth";
-import { JWT } from "next-auth/jwt";
-
-import GoogleProvider from "next-auth/providers/google";
+// app/api/auth/[...nextauth]/route.ts
+import NextAuth, { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
-import { UserService } from "@/modules/user/user.service";
-import UserSchema from "@/modules/user/user.model";
+import GoogleProvider from "next-auth/providers/google";
 import dbConnect from "@/app/lib/dbConnect";
+import { UserService } from "@/modules/user/user.service";
 import { signJwtToken } from "@/app/lib/jwt";
 
 export const authOptions: NextAuthOptions = {
   providers: [
     GoogleProvider({
-      clientId: process.env.GOOGLE_CLIENT_ID!,
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+      clientId: process.env.GOOGLE_CLIENT_ID as string,
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET as string,
     }),
     CredentialsProvider({
       name: "Credentials",
       credentials: {
-        email: { label: "Email", type: "text" },
+        identifier: { label: "Email or Phone", type: "text" },
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
-        if (!credentials?.email || !credentials.password) return null;
-        
         await dbConnect();
         
-        const user = await UserService.findUserByEmailWithPassword(
-          credentials.email
-        );
-        if (!user) return null;
+        if (!credentials?.identifier || !credentials?.password) {
+          throw new Error("Email/Phone and Password are required");
+        }
+
+        // 🟢 ডাটাবেস থেকে ইমেইল অথবা ফোন নাম্বার দিয়ে ইউজার খোঁজা
+        const user = await UserService.findUserByIdentifierWithPassword(credentials.identifier);
         
-        const isValid = await user.comparePassword(credentials.password);
-        if (!isValid) return null;
+        if (!user || !(await user.comparePassword(credentials.password))) {
+          throw new Error("Invalid Email/Phone or Password");
+        }
+
+        // 🟢 ইউজারের জন্য অ্যাক্সেস টোকেন তৈরি করা (যেটা আপনার অন্যান্য API-তে কাজে লাগবে)
+        const jwtPayload = { userId: user._id.toString(), role: user.role };
+        const accessToken = signJwtToken(jwtPayload);
 
         return {
           id: user._id.toString(),
           name: user.name,
-          email: user.email,
-          role: user.role, 
+          email: user.email || user.phone, // ইমেইল না থাকলে ফোন নাম্বার দেখাবে
+          role: user.role,
+          accessToken: accessToken,
         };
       },
     }),
   ],
   callbacks: {
-    // ✅ FIX: account প্যারামিটার যোগ করা হয়েছে Google লগইন হ্যান্ডল করার জন্য
-    async jwt({ token, user, account }: { token: JWT, user?: User | any, account?: Account | null }) {
+    async jwt({ token, user, account }) {
       if (user) {
-        if (account?.provider === "google") {
-          // Google লগইন হলে ডাটাবেস থেকে আসল ইউজারের _id নিতে হবে
-          await dbConnect();
-          const dbUser = await UserSchema.findOne({ email: user.email });
-          if (dbUser) {
-            token.id = dbUser._id.toString(); // ডাটাবেসের আসল _id
-            token.role = dbUser.role;
-          }
-        } else {
-          // Credentials লগইন হলে সরাসরি user.id ব্যবহার করা যাবে
-          token.id = user.id;
-          token.role = user.role; 
-        }
+        token.id = user.id;
+        token.role = (user as any).role;
+        token.accessToken = (user as any).accessToken;
       }
-
-      const tokenData = {
-        userId: token.id as string,
-        role: token.role as string,
-      };
-      
-      token.customAccessToken = signJwtToken(tokenData);
-      
+      // Google লগইনের ক্ষেত্রে কাস্টম টোকেন জেনারেট করা (ঐচ্ছিক)
+      if (account?.provider === "google" && user) {
+         const jwtPayload = { userId: user.id.toString(), role: 'user' };
+         token.accessToken = signJwtToken(jwtPayload);
+      }
       return token;
     },
-    async session({ session, token }: { session: Session, token: JWT }) {
-      if (token && session.user) { 
+    async session({ session, token }) {
+      if (session.user) {
+        (session as any).accessToken = token.accessToken;
         (session.user as any).id = token.id;
         (session.user as any).role = token.role;
-        
-        (session as any).accessToken = token.customAccessToken as string;
       }
       return session;
     },
-    async signIn({ user, account }) {
-      await dbConnect();
-      if (account?.provider === "google") {
-        const existingUser = await UserSchema.findOne({ email: user.email });
-        if (!existingUser) {
-          await UserSchema.create({
-            name: user.name,
-            email: user.email,
-            password: "google_oauth_dummy", 
-            role: 'user' 
-          });
-        }
-      }
-      return true;
-    },
   },
   pages: {
-    signIn: "/auth/login",
+    signIn: "/login",
+  },
+  session: {
+    strategy: "jwt",
+    maxAge: 30 * 24 * 60 * 60, // 30 days
   },
   secret: process.env.NEXTAUTH_SECRET,
 };
 
 const handler = NextAuth(authOptions);
-
 export { handler as GET, handler as POST };
