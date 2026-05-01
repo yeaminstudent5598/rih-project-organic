@@ -2,30 +2,22 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
 import Link from 'next/link';
-import { UserPlus, Loader2 } from 'lucide-react';
+import Image from 'next/image';
+import { Loader2, ArrowLeft } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { signIn } from 'next-auth/react'; // Google সাইন-ইন-এর জন্য
-
-// Google Icon SVG (লগইন পেজের মতো)
-const GoogleIcon = (props: React.SVGProps<SVGSVGElement>) => (
-  <svg viewBox="0 0 48 48" {...props}><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"></path><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"></path><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24s.92 7.54 2.56 10.78l7.97-6.19z"></path><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"></path><path fill="none" d="M0 0h48v48H0z"></path></svg>
-);
+import { signIn } from 'next-auth/react';
 
 export default function RegisterPage() {
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState(''); // Email or Phone
   const [password, setPassword] = useState('');
+  
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   
   const router = useRouter();
-  const callbackUrl = '/dashboard/profile'; // রেজিস্ট্রেশন বা Google সাইন-ইনের পর কোথায় যাবে
 
   // ম্যানুয়াল রেজিস্ট্রেশন হ্যান্ডলার
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -34,18 +26,24 @@ export default function RegisterPage() {
     setError(null);
 
     try {
-      // === API রুটকে কল করা ===
+      // চেক করা ইউজার ইমেইল দিয়েছে নাকি ফোন নাম্বার (যদি @ থাকে তবে ইমেইল)
+      const isEmail = identifier.includes('@');
+      const payload = {
+        name,
+        password,
+        ...(isEmail ? { email: identifier } : { phone: identifier })
+      };
+
       const response = await fetch('/api/v1/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify(payload),
       });
 
       const data = await response.json();
 
       if (!response.ok) {
         let errorMessage = data.message || 'Registration failed.';
-        // Zod validation errors
         if (data.errors) {
              const fieldErrors = Object.values(data.errors).flat();
              errorMessage = fieldErrors[0] as string || 'Please check your inputs.';
@@ -53,9 +51,8 @@ export default function RegisterPage() {
         throw new Error(errorMessage);
       }
       
-      // সফল হলে ইউজারকে লগইন পেজে পাঠানো
       alert('Registration successful! Please log in.');
-      router.push('/login'); // <-- সঠিক পাথ: /login
+      router.push('/login');
       
     } catch (err: any) {
       setError(err.message);
@@ -64,12 +61,10 @@ export default function RegisterPage() {
     }
   };
 
-  // গুগল সাইন-ইন হ্যান্ডলার (এটি একই সাথে সাইন-আপও করে)
   const handleGoogleSignIn = async () => {
     setIsGoogleLoading(true);
     try {
-      // next-auth-এর /api/auth/[...nextauth] রুটকে কল করে
-      await signIn('google', { callbackUrl });
+      await signIn('google', { callbackUrl: '/' });
     } catch (err: any) {
       setError(err.message || 'Google Sign-In failed.');
       setIsGoogleLoading(false);
@@ -77,92 +72,112 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gray-100 py-12 px-4">
-      <div className="w-full max-w-md p-6 sm:p-8 space-y-6 bg-white rounded-lg shadow-xl border">
-        
-        <div className="text-center">
-          <Link href="/" className="inline-block">
-            <img src="/logo.png" alt="Shotej Foods" className="h-14 mx-auto" />
-          </Link>
-          <h2 className="mt-4 text-2xl sm:text-3xl font-bold text-gray-900">
-            নতুন একাউন্ট তৈরি করুন
-          </h2>
+    <div className="min-h-screen flex flex-col items-center justify-center bg-zinc-50 px-4 py-10">
+      <div className="w-full max-w-md">
+
+        {/* Back to Home Button */}
+        <Link href="/" className="inline-flex items-center text-xs font-bold uppercase tracking-widest text-zinc-500 hover:text-emerald-800 transition-colors mb-6">
+          <ArrowLeft size={16} className="mr-2" /> Back to Store
+        </Link>
+
+        <div className="bg-white p-8 md:p-10 border border-zinc-100 shadow-sm w-full">
+          
+          {/* Logo Placeholder */}
+          <div className="flex justify-center mb-8">
+            <Link href="/">
+              <Image 
+                src="https://i.ibb.co/vxsq679p/Gemini-Generated-Image-deyncbdeyncbdeyn-removebg-preview.png" 
+                alt="Rihlaal Braka Logo" 
+                width={160} 
+                height={60} 
+                className="h-12 w-auto object-contain"
+                priority
+              />
+            </Link>
+          </div>
+
+          <div className="text-center mb-8">
+            <h2 className="text-xl font-bold text-zinc-900 uppercase tracking-widest">Create Account</h2>
+            <div className="w-10 h-0.5 bg-emerald-800 mx-auto mt-3"></div>
+          </div>
+
+          <button 
+            onClick={handleGoogleSignIn}
+            disabled={isLoading || isGoogleLoading}
+            className="w-full bg-white border border-zinc-200 text-zinc-700 h-12 flex items-center justify-center gap-3 hover:bg-zinc-50 transition-colors text-[10px] font-bold uppercase tracking-widest rounded-none shadow-sm disabled:opacity-50"
+          >
+            {isGoogleLoading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <img src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" className="w-4 h-4" />
+            )}
+            Sign Up with Google
+          </button>
+
+          <div className="relative flex items-center py-6">
+            <div className="flex-grow border-t border-zinc-100"></div>
+            <span className="flex-shrink-0 mx-4 text-zinc-400 text-[10px] uppercase tracking-widest font-bold">Or register with email/phone</span>
+            <div className="flex-grow border-t border-zinc-100"></div>
+          </div>
+
+          <form className="space-y-5" onSubmit={handleSubmit}>
+            {error && (
+              <p className="text-[10px] text-rose-500 font-bold uppercase tracking-wider text-center mb-2 bg-rose-50 py-2.5 border border-rose-100">
+                {error}
+              </p>
+            )}
+
+            <div className="space-y-1.5">
+              <label htmlFor="name" className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Full Name</label>
+              <input 
+                type="text" id="name" value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Abdullah Al Mamun" required 
+                className="w-full border border-zinc-200 bg-zinc-50 p-3 text-sm focus:outline-none focus:border-emerald-800 transition-colors rounded-none"
+                disabled={isLoading || isGoogleLoading}
+              />
+            </div>
+            
+            <div className="space-y-1.5">
+              <label htmlFor="identifier" className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Email or Phone Number</label>
+              <input 
+                type="text" id="identifier" value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="017XXXXX or email@domain.com" required 
+                className="w-full border border-zinc-200 bg-zinc-50 p-3 text-sm focus:outline-none focus:border-emerald-800 transition-colors rounded-none"
+                disabled={isLoading || isGoogleLoading}
+              />
+            </div>
+            
+            <div className="space-y-1.5">
+              <label htmlFor="password" className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Password (Min 6 chars)</label>
+              <input 
+                type="password" id="password" value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••" required minLength={6}
+                className="w-full border border-zinc-200 bg-zinc-50 p-3 text-sm focus:outline-none focus:border-emerald-800 transition-colors rounded-none"
+                disabled={isLoading || isGoogleLoading}
+              />
+            </div>
+
+            <button 
+              type="submit" 
+              className="w-full bg-zinc-900 text-white h-12 uppercase tracking-widest text-xs font-bold hover:bg-zinc-800 transition-colors mt-2 flex justify-center items-center rounded-none shadow-md disabled:opacity-70" 
+              disabled={isLoading || isGoogleLoading}
+            >
+              {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              {isLoading ? 'Creating Account...' : 'Create Account'}
+            </button>
+          </form>
+
+          <p className="text-xs mt-8 text-center text-zinc-500">
+            Already have an account?{' '}
+            <Link href="/login" className="text-emerald-800 font-bold uppercase tracking-wider hover:underline underline-offset-4">
+              Sign In Here
+            </Link>
+          </p>
+
         </div>
-
-        {/* গুগল সাইন-ইন বাটন */}
-        <Button 
-          variant="outline" 
-          className="w-full text-base" 
-          onClick={handleGoogleSignIn}
-          disabled={isLoading || isGoogleLoading}
-        >
-          {isGoogleLoading ? (
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-          ) : (
-            <GoogleIcon className="mr-2 h-5 w-5" />
-          )}
-          Continue with Google
-        </Button>
-
-        <div className="relative">
-          <div className="absolute inset-0 flex items-center">
-            <span className="w-full border-t" />
-          </div>
-          <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-white px-2 text-muted-foreground">Or register with email</span>
-          </div>
-        </div>
-
-        {/* ম্যানুয়াল রেজিস্ট্রেশন ফর্ম */}
-        <form className="space-y-4" onSubmit={handleSubmit}>
-          {error && (
-            <p className="text-center text-sm font-medium text-red-600 bg-red-50 p-3 rounded-md">
-              {error}
-            </p>
-          )}
-
-          <div>
-            <Label htmlFor="name">আপনার নাম</Label>
-            <Input 
-              type="text" id="name" value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="আপনার সম্পূর্ণ নাম" required className="mt-2"
-              disabled={isLoading || isGoogleLoading}
-            />
-          </div>
-          <div>
-            <Label htmlFor="email">ইমেইল এড্রেস</Label>
-            <Input 
-              type="email" id="email" value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="example@email.com" required className="mt-2"
-              disabled={isLoading || isGoogleLoading}
-            />
-          </div>
-          <div>
-            <Label htmlFor="password">পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)</Label>
-            <Input 
-              type="password" id="password" value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••" required className="mt-2"
-              disabled={isLoading || isGoogleLoading}
-            />
-          </div>
-
-          <Button type="submit" size="lg" className="w-full bg-green-600 hover:bg-green-700" disabled={isLoading || isGoogleLoading}>
-            {isLoading && (<Loader2 className="mr-2 h-4 w-4 animate-spin" />)}
-            {isLoading ? 'রেজিস্টার হচ্ছে...' : 'রেজিস্ট্রেশন করুন'}
-          </Button>
-        </form>
-
-        <p className="text-center text-sm text-gray-600">
-          ইতোমধ্যে একাউন্ট আছে?{' '}
-          {/* === সঠিক লিঙ্ক: /login === */}
-          <Link href="/login" className="font-medium text-green-700 hover:underline">
-            এখানে লগইন করুন
-          </Link>
-        </p>
-
       </div>
     </div>
   );
