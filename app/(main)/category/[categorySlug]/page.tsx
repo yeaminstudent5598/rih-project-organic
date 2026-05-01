@@ -10,6 +10,11 @@ import { ProductCard } from '@/app/components/shared/ProductCard';
 
 export const revalidate = 3600; // 1 hour
 
+// 🟢 Params-এর টাইপ Promise হিসেবে সেট করা হলো
+type Props = {
+  params: Promise<{ categorySlug: string }>;
+};
+
 async function getCategoryData(slug: string): Promise<{ category: ICategory | null, products: IProduct[] }> {
   try {
     await dbConnect();
@@ -49,10 +54,14 @@ async function getCategoryData(slug: string): Promise<{ category: ICategory | nu
   }
 }
 
-export async function generateMetadata({ params }: { params: { categorySlug: string } }) {
+// 🟢 Metadata ফাংশনে await params ব্যবহার করা হলো
+export async function generateMetadata({ params }: Props) {
   try {
+    const { categorySlug } = await params; // <-- Fixed Here
+    
     await dbConnect();
-    const category = await CategoryService.getCategoryByIdOrSlugFromDB(params.categorySlug);
+    const category = await CategoryService.getCategoryByIdOrSlugFromDB(categorySlug);
+    
     if (!category) return { title: 'Category Not Found' };
 
     return {
@@ -65,42 +74,56 @@ export async function generateMetadata({ params }: { params: { categorySlug: str
   }
 }
 
-export default async function CategoryPage({ params }: { params: { categorySlug: string } }) {
-  const { categorySlug } = params;
+// 🟢 Main Page ফাংশনে await params ব্যবহার করা হলো
+export default async function CategoryPage({ params }: Props) {
+  const { categorySlug } = await params; // <-- Fixed Here
+  
   const { category, products } = await getCategoryData(categorySlug);
 
   if (!category) notFound();
 
   return (
-    <section className="py-12 bg-gray-50 min-h-screen">
-      <div className="container mx-auto px-4">
-        <h1 className="text-3xl font-bold text-gray-900 mb-8">
-          Category: <span className="text-green-700">{category.name}</span>
-        </h1>
+    <section className="py-12 md:py-20 bg-zinc-50 min-h-screen">
+      <div className="max-w-[1440px] mx-auto px-4 md:px-8">
+        
+        {/* Category Header */}
+        <div className="mb-10 border-b border-zinc-200 pb-6">
+           <h1 className="text-2xl md:text-3xl font-bold text-zinc-900 tracking-tight uppercase">
+             Category: <span className="text-emerald-800">{category.name}</span>
+           </h1>
+           <div className="w-12 h-0.5 bg-emerald-800 mt-4"></div>
+        </div>
 
         <main>
           {products.length === 0 ? (
-            <div className="text-center py-20 text-gray-500">
-              <p className="text-xl">No products found in this category yet.</p>
+            <div className="text-center py-20 bg-white border border-dashed border-zinc-200 shadow-sm">
+              <p className="text-sm font-medium text-zinc-500 uppercase tracking-widest">
+                No products found in this category yet.
+              </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-4 gap-y-10 md:gap-x-6 md:gap-y-12">
               {products.map((p) => (
                 <ProductCard
                   key={p._id}
+                  // আপনার ProductCard যে ফিল্ডগুলো আশা করে ঠিক সেভাবেই পাঠানো হয়েছে
                   product={{
-                    id: p._id!, // required for ProductCard
+                    id: p._id!,
+                    _id: p._id!, 
                     name: p.name,
                     imageUrl: p.imageUrl,
-                    newPrice: p.price,
+                    price: p.price,
+                    newPrice: p.price, 
                     oldPrice: p.oldPrice,
                     discount: p.discount,
+                    category: p.category,
                   }}
                 />
               ))}
             </div>
           )}
         </main>
+        
       </div>
     </section>
   );
