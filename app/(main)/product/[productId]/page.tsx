@@ -47,35 +47,69 @@ export default function ProductDetailPage() {
 
     const relatedProducts = relatedRes?.data?.filter((p: any) => p._id !== productId).slice(0, 8) || [];
 
+    // 🟢 Updated Add To Cart Logic (Supports Guest & Logged In User)
     const handleAddToCart = async () => {
-        if (!session) {
-            toast.error("Please login to add items to cart");
-            router.push('/login');
-            return;
-        }
         setIsAddingCart(true);
+
         try {
-            const res = await fetch('/api/v1/cart', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${(session as any).accessToken}`
-                },
-                body: JSON.stringify({ productId: product._id, quantity })
-            });
-            if (!res.ok) throw new Error("Failed to add");
-            toast.success("Added to cart!");
-            mutate('/api/v1/cart');
-        } catch {
+            // ১. যদি ইউজার লগইন করা থাকে, তবে ডাটাবেসে কার্ট সেভ হবে
+            if (session?.user) {
+                const res = await fetch('/api/v1/cart', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${(session as any).accessToken}`
+                    },
+                    body: JSON.stringify({ productId: product._id, quantity })
+                });
+
+                if (!res.ok) throw new Error("Failed to add to database cart");
+                mutate('/api/v1/cart'); // SWR আপডেট
+            } 
+            // ২. যদি লগইন না থাকে, তবে লোকাল স্টোরেজে (Guest Cart) সেভ হবে
+            else {
+                const cartItem = {
+                    productId: product._id,
+                    name: product.name,
+                    price: product.price,
+                    imageUrl: product.imageUrl,
+                    quantity: quantity
+                };
+
+                // আগের কার্ট ডাটা নিয়ে আসা
+                const existingCartStr = localStorage.getItem('guestCart');
+                let existingCart = existingCartStr ? JSON.parse(existingCartStr) : [];
+
+                // চেক করা এই প্রোডাক্ট আগেই কার্টে আছে কি না
+                const existingItemIndex = existingCart.findIndex((item: any) => item.productId === product._id);
+
+                if (existingItemIndex > -1) {
+                    existingCart[existingItemIndex].quantity += quantity; // থাকলে শুধু কোয়ান্টিটি বাড়বে
+                } else {
+                    existingCart.push(cartItem); // না থাকলে নতুন করে অ্যাড হবে
+                }
+
+                // আপডেট করা কার্ট আবার লোকাল স্টোরেজে সেভ করা
+                localStorage.setItem('guestCart', JSON.stringify(existingCart));
+                
+                // Navbar এর কার্ট আইকন আপডেট করার জন্য ইভেন্ট ট্রিগার করা
+                window.dispatchEvent(new Event('cartUpdated')); 
+            }
+
+            toast.success("Added to cart successfully!");
+        } catch (err) {
             toast.error("Could not add to cart");
+            console.error(err);
         } finally {
             setIsAddingCart(false);
         }
     };
 
+    // উইশলিস্টের জন্য লগইন বাধ্যতামূলক রাখা হয়েছে, কারণ এটি ইউজারের পার্সোনাল প্রেফারেন্স
     const handleWishlist = async () => {
         if (!session) {
-            toast.error("Login required");
+            toast.error("Please login to save items to your wishlist");
+            router.push('/login');
             return;
         }
         setIsWishlisting(true);
