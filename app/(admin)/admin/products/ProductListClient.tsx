@@ -1,10 +1,11 @@
 // components/admin/products/ProductListClient.tsx
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useSession } from 'next-auth/react'; // 🟢 NextAuth থেকে সেশন ইমপোর্ট করা হলো
 import {
   Plus,
   MoreHorizontal,
@@ -54,6 +55,7 @@ import { Input } from '@/components/ui/input';
 import useSWR from 'swr';
 import { IProduct } from '@/modules/product/product.interface';
 import { fetcher } from '@/app/lib/fetcher';
+import { toast } from 'sonner';
 
 // Response type
 interface ApiResponse {
@@ -78,26 +80,18 @@ const getStatusBadge = (status: IProduct['status']) => {
 };
 
 export default function ProductListClient() {
+  const { data: session } = useSession(); // 🟢 সেশন থেকে ডাটা নেওয়া হচ্ছে
+  const token = (session as any)?.accessToken; // 🟢 সেশন থেকে অ্যাক্সেস টোকেন নেওয়া হচ্ছে
+
   const [page, setPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState('');
-  const [token, setToken] = useState<string | null>(null);
-  const [apiUrl, setApiUrl] = useState<string | null>(null);
 
-  // Load token client-side
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const storedToken = localStorage.getItem('token');
-      if (storedToken) setToken(storedToken);
-
-      const base = window.location.origin;
-      setApiUrl(`${base}/api/products?page=${page}&limit=10&searchTerm=${searchTerm}`);
-    }
-  }, [page, searchTerm]);
+  const apiUrl = `/api/products?page=${page}&limit=10&searchTerm=${searchTerm}`;
 
   // SWR Fetching
   const { data: apiResponse, error, isLoading, mutate: revalidateProducts } = useSWR<ApiResponse>(
     apiUrl,
-    (url) => fetcher(url, token ?? undefined),
+    (url) => fetcher(url, token), // টোকেন পাঠানো হচ্ছে
     { revalidateOnFocus: false }
   );
 
@@ -107,24 +101,26 @@ export default function ProductListClient() {
   // Delete Handler
   const handleDelete = async (productId: string) => {
     if (!token) {
-      alert('Error: No authorization token found.');
+      toast.error('Error: Authentication failed. Please log in again.');
       return;
     }
 
     try {
       const response = await fetch(`/api/products/${productId}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { 
+          'Authorization': `Bearer ${token}` // 🟢 সঠিক টোকেন পাঠানো হচ্ছে
+        },
       });
 
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || 'Failed to delete product');
 
-      alert('✅ Product deleted successfully.');
-      revalidateProducts();
+      toast.success('Product deleted successfully.');
+      revalidateProducts(); // লিস্ট রিফ্রেশ হবে
     } catch (err: any) {
       console.error('Delete Error:', err);
-      alert(`❌ ${err.message}`);
+      toast.error(`❌ ${err.message}`);
     }
   };
 
@@ -132,7 +128,7 @@ export default function ProductListClient() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
         <h2 className="text-3xl font-bold text-gray-900">Manage Products</h2>
-        <Button asChild className="bg-green-600 hover:bg-green-700 w-full sm:w-auto">
+        <Button asChild className="bg-emerald-600 hover:bg-emerald-700 w-full sm:w-auto">
           <Link href="/admin/products/add">
             <Plus size={20} className="mr-2" /> Add New Product
           </Link>
@@ -148,7 +144,7 @@ export default function ProductListClient() {
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
                 placeholder="Search products by name..."
-                className="pl-8"
+                className="pl-8 rounded-none border-zinc-200 focus-visible:ring-emerald-800"
                 onChange={(e) => {
                   setSearchTerm(e.target.value);
                   setPage(1);
@@ -159,9 +155,9 @@ export default function ProductListClient() {
         </CardHeader>
 
         <CardContent>
-          <div className="border rounded-lg overflow-x-auto">
+          <div className="border border-zinc-200 rounded-sm overflow-x-auto">
             <Table>
-              <TableHeader className="bg-gray-50 dark:bg-gray-800">
+              <TableHeader className="bg-zinc-50">
                 <TableRow>
                   <TableHead className="w-[80px]">Image</TableHead>
                   <TableHead className="w-[30%]">Product Name</TableHead>
@@ -176,7 +172,7 @@ export default function ProductListClient() {
                 {isLoading && (
                   <TableRow>
                     <TableCell colSpan={6} className="h-24 text-center">
-                      <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />
+                      <Loader2 className="mx-auto h-6 w-6 animate-spin text-emerald-800" />
                     </TableCell>
                   </TableRow>
                 )}
@@ -196,7 +192,7 @@ export default function ProductListClient() {
                   <TableRow>
                     <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
                       No products found.{' '}
-                      <Link href="/admin/products/add" className="text-green-600 hover:underline">
+                      <Link href="/admin/products/add" className="text-emerald-600 hover:underline">
                         Add one now!
                       </Link>
                     </TableCell>
@@ -206,7 +202,7 @@ export default function ProductListClient() {
                 {!isLoading && !error && products.map((product) => (
                     <TableRow key={product._id}>
                       <TableCell>
-                        <div className="relative h-12 w-12 rounded-md overflow-hidden border bg-gray-50">
+                        <div className="relative h-12 w-12 rounded-sm overflow-hidden border bg-zinc-50">
                           {product.imageUrl ? (
                             <Image
                               src={product.imageUrl}
@@ -216,61 +212,61 @@ export default function ProductListClient() {
                               sizes="48px"
                             />
                           ) : (
-                            <div className="flex h-full w-full items-center justify-center text-gray-400">
+                            <div className="flex h-full w-full items-center justify-center text-zinc-300">
                               <ImageIcon className="h-5 w-5" />
                             </div>
                           )}
                         </div>
                       </TableCell>
 
-                      <TableCell className="font-medium">{product.name}</TableCell>
+                      <TableCell className="font-medium text-zinc-800">{product.name}</TableCell>
                       <TableCell>{getStatusBadge(product.status)}</TableCell>
                       <TableCell className="hidden sm:table-cell">
                         {product.stock <= 0 ? (
-                          <span className="text-red-500 font-medium">Out of Stock</span>
+                          <span className="text-rose-500 font-bold text-xs uppercase tracking-widest">Out of Stock</span>
                         ) : (
                           `${product.stock} units`
                         )}
                       </TableCell>
-                      <TableCell className="text-right font-medium">
+                      <TableCell className="text-right font-bold text-zinc-900">
                         ৳ {product.price ? product.price.toFixed(2) : '0.00'}
                       </TableCell>
                       <TableCell className="text-center">
                         <AlertDialog>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-8 w-8">
+                              <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-zinc-100">
                                 <MoreHorizontal className="h-4 w-4" />
                               </Button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
+                            <DropdownMenuContent align="end" className="rounded-none">
                               <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                              <DropdownMenuItem asChild>
+                              <DropdownMenuItem asChild className="cursor-pointer">
                                 <Link href={`/admin/products/edit/${product._id}`}>
                                   <Edit className="mr-2 h-4 w-4" /> Edit
                                 </Link>
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
                               <AlertDialogTrigger asChild>
-                                <DropdownMenuItem className="text-red-500 focus:bg-red-50 focus:text-red-700 cursor-pointer">
+                                <DropdownMenuItem className="text-rose-500 focus:bg-rose-50 focus:text-rose-700 cursor-pointer">
                                   <Trash2 className="mr-2 h-4 w-4" /> Delete
                                 </DropdownMenuItem>
                               </AlertDialogTrigger>
                             </DropdownMenuContent>
                           </DropdownMenu>
 
-                          <AlertDialogContent>
+                          <AlertDialogContent className="rounded-none">
                             <AlertDialogHeader>
                               <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                               <AlertDialogDescription>
-                                This will permanently delete "{product.name}".
+                                This will permanently delete "{product.name}". You cannot undo this action.
                               </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
-                              <AlertDialogCancel>Cancel</AlertDialogCancel>
+                              <AlertDialogCancel className="rounded-none">Cancel</AlertDialogCancel>
                               <AlertDialogAction
                                 onClick={() => handleDelete(product._id as string)}
-                                className="bg-destructive hover:bg-destructive/90 text-destructive-foreground"
+                                className="bg-rose-600 hover:bg-rose-700 text-white rounded-none"
                               >
                                 Yes, delete
                               </AlertDialogAction>
@@ -288,17 +284,19 @@ export default function ProductListClient() {
             <Button
               variant="outline"
               size="sm"
+              className="rounded-none"
               onClick={() => setPage((p) => Math.max(p - 1, 1))}
               disabled={isLoading || page === 1}
             >
               Previous
             </Button>
-            <span className="text-sm text-muted-foreground">
+            <span className="text-xs font-bold uppercase tracking-widest text-zinc-500 px-2">
               Page {meta?.page || 1} of {meta ? Math.ceil(meta.total / meta.limit) : 1}
             </span>
             <Button
               variant="outline"
               size="sm"
+              className="rounded-none"
               onClick={() => setPage((p) => p + 1)}
               disabled={isLoading || !meta || meta.page * meta.limit >= meta.total}
             >
