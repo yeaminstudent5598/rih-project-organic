@@ -9,7 +9,7 @@ import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Phone, Search, Truck, User, ShoppingCart,
-  Home, List, X, ArrowRight, Tag, Loader2, ShoppingBag, Trash2, ChevronDown
+  Home, List, X, ArrowRight, Tag, Loader2, ShoppingBag
 } from 'lucide-react';
 import { motion, AnimatePresence, type TargetAndTransition } from 'framer-motion';
 import Marquee from 'react-fast-marquee';
@@ -222,6 +222,77 @@ const MobileSearchOverlay = ({ isOpen, onClose }: { isOpen: boolean; onClose: ()
   </AnimatePresence>
 );
 
+// ─── Category Hover Item Component ───────────────────────────────────────────
+const CategoryHoverItem = ({ category, pathname }: { category: Category, pathname: string }) => {
+  const [isHovered, setIsHovered] = useState(false);
+  
+  // Hover করলে শুধুমাত্র এই ক্যাটাগরির ৪টি প্রোডাক্ট লোড হবে
+  const { data: res } = useSWR(
+    isHovered ? `/api/products?category=${encodeURIComponent(category.name)}&limit=4` : null,
+    fetcher
+  );
+  
+  const products = res?.data || [];
+  const isLoading = !res && isHovered;
+
+  return (
+    <li
+      className="relative group py-2 -my-2"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+    >
+      <Link
+        href={`/category/${category.slug}`}
+        className={cn(
+          'text-xs font-semibold uppercase tracking-widest transition-colors',
+          pathname === `/category/${category.slug}` ? 'text-zinc-900 border-b border-zinc-900 pb-1' : 'text-zinc-500 hover:text-zinc-900'
+        )}
+      >
+        {category.name}
+      </Link>
+
+      <AnimatePresence>
+        {isHovered && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            transition={{ duration: 0.15 }}
+            className="absolute top-full left-0 mt-2 w-[340px] bg-white border border-zinc-100 shadow-xl z-50 p-4"
+          >
+            {isLoading ? (
+              <div className="flex justify-center p-6"><Loader2 className="animate-spin h-5 w-5 text-emerald-800" /></div>
+            ) : products.length > 0 ? (
+              <div>
+                <h4 className="text-[10px] font-bold uppercase tracking-widest text-zinc-400 mb-3 border-b border-zinc-50 pb-2">Top in {category.name}</h4>
+                <div className="grid grid-cols-2 gap-3 mb-4">
+                  {products.map((p: any) => (
+                    <Link key={p._id} href={`/product/${p._id}`} className="flex flex-col gap-2 group/item hover:bg-zinc-50 p-2 transition-colors border border-transparent hover:border-zinc-100">
+                      <div className="relative h-20 w-full bg-zinc-100 flex-shrink-0">
+                        {p.imageUrl ? <Image src={p.imageUrl} alt={p.name} fill className="object-cover" /> : null}
+                      </div>
+                      <div>
+                        <h4 className="text-[10px] font-bold text-zinc-800 line-clamp-1 group-hover/item:text-emerald-800">{p.name}</h4>
+                        <p className="text-[11px] font-bold text-zinc-900 mt-0.5">৳{p.price}</p>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+                <Link href={`/category/${category.slug}`} className="block text-center text-[10px] font-bold uppercase tracking-widest text-emerald-800 hover:underline bg-emerald-50 py-2">
+                  View All Products <ArrowRight size={12} className="inline mb-0.5" />
+                </Link>
+              </div>
+            ) : (
+              <div className="text-center p-6 text-[10px] text-zinc-400 uppercase tracking-widest">No products available</div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </li>
+  );
+};
+
+
 // ─── Main Navbar ──────────────────────────────────────────────────────────────
 const Navbar = () => {
   const pathname = usePathname();
@@ -232,9 +303,6 @@ const Navbar = () => {
   const [isCatLoading, setIsCatLoading] = useState(true);
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const [isCartHovered, setIsCartHovered] = useState(false);
-  
-  // 🟢 State for Category Dropdown
-  const [isCategoryHovered, setIsCategoryHovered] = useState(false);
 
   // Unified Cart State for Navbar Summary
   const [navCartItems, setNavCartItems] = useState<any[]>([]);
@@ -408,7 +476,7 @@ const Navbar = () => {
           </div>
         </div>
 
-        {/* 🟢 Refined Desktop Category Nav with Dropdown */}
+        {/* 🟢 Desktop Category Nav with Hover Product Previews */}
         <nav className="bg-white border-b border-zinc-100 hidden md:flex min-h-[46px] relative z-40">
           <div className="max-w-[1440px] mx-auto px-4 md:px-8 w-full flex items-center">
             <ul className="flex items-center gap-x-8 py-3.5">
@@ -423,58 +491,16 @@ const Navbar = () => {
                 </Link>
               </li>
               
-              {/* Category Dropdown Menu */}
-              <li 
-                className="relative group py-2 -my-2"
-                onMouseEnter={() => setIsCategoryHovered(true)}
-                onMouseLeave={() => setIsCategoryHovered(false)}
-              >
-                <button className={cn(
-                  'flex items-center gap-1 text-xs font-semibold uppercase tracking-widest transition-colors',
-                  isCategoryHovered || pathname.includes('/category/') ? 'text-zinc-900' : 'text-zinc-500 hover:text-zinc-900'
-                )}>
-                  Categories
-                  <ChevronDown size={14} className={cn("transition-transform duration-200", isCategoryHovered && "rotate-180")} />
-                </button>
-
-                <AnimatePresence>
-                  {isCategoryHovered && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 10 }}
-                      transition={{ duration: 0.15 }}
-                      className="absolute top-full left-0 mt-0 w-60 bg-white border border-zinc-100 shadow-xl z-50 py-2"
-                    >
-                      {isCatLoading ? (
-                        <div className="px-5 py-3 space-y-3">
-                          <div className="h-3 w-full bg-zinc-100 animate-pulse rounded" />
-                          <div className="h-3 w-2/3 bg-zinc-100 animate-pulse rounded" />
-                          <div className="h-3 w-3/4 bg-zinc-100 animate-pulse rounded" />
-                        </div>
-                      ) : (
-                        <ul className="flex flex-col">
-                          {categories.map((cat) => (
-                            <li key={cat._id}>
-                              <Link
-                                href={`/category/${cat.slug}`}
-                                className={cn(
-                                  'block px-5 py-3 text-[11px] font-bold uppercase tracking-widest transition-colors',
-                                  pathname === `/category/${cat.slug}` 
-                                    ? 'text-emerald-800 bg-zinc-50 border-l-2 border-emerald-800' 
-                                    : 'text-zinc-500 hover:text-emerald-800 hover:bg-zinc-50 border-l-2 border-transparent'
-                                )}
-                              >
-                                {cat.name}
-                              </Link>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </li>
+              {/* Category List Render */}
+              {isCatLoading ? (
+                Array.from({ length: 4 }).map((_, i) => (
+                  <li key={i} className="h-4 w-24 bg-zinc-100 animate-pulse rounded" />
+                ))
+              ) : (
+                categories.map((cat) => (
+                  <CategoryHoverItem key={cat._id} category={cat} pathname={pathname} />
+                ))
+              )}
             </ul>
           </div>
         </nav>
