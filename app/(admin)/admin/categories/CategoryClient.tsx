@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, FormEvent, ChangeEvent } from 'react';
-// ✅ FIX: Next Image ইম্পোর্ট করা হয়েছে
 import Image from 'next/image'; 
 import { useSession } from 'next-auth/react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,8 +11,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-// ✅ FIX: lucide-react থেকে Image ইম্পোর্ট করবেন না, ImageIcon ব্যবহার করুন
-import { PlusCircle, Edit, Trash2, Loader2, AlertTriangle, ImageIcon, UploadCloud, X } from 'lucide-react';
+import { PlusCircle, Edit, Trash2, Loader2, ImageIcon, UploadCloud, X } from 'lucide-react';
+import { toast } from 'sonner';
 
 interface Category {
   _id: string;
@@ -26,6 +25,16 @@ interface Category {
 interface CategoryClientProps {
   initialCategories: Category[];
 }
+
+// 🟢 ফাইল (Image) কে Base64 এ কনভার্ট করার হেল্পার ফাংশন
+const convertFileToBase64 = (file: File): Promise<string> => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = (error) => reject(error);
+  });
+};
 
 export default function CategoryClient({ initialCategories }: CategoryClientProps) {
   const { data: session } = useSession();
@@ -44,7 +53,7 @@ export default function CategoryClient({ initialCategories }: CategoryClientProp
   const resetForm = () => {
     setNewCategoryName("");
     setNewCategoryFile(null);
-    if (previewImage) URL.revokeObjectURL(previewImage);
+    if (previewImage && !previewImage.startsWith('http')) URL.revokeObjectURL(previewImage);
     setPreviewImage(null);
     setSubmitError(null);
     setEditingCategory(null);
@@ -66,14 +75,14 @@ export default function CategoryClient({ initialCategories }: CategoryClientProp
     const file = e.target.files?.[0];
     if (file) {
       setNewCategoryFile(file);
-      if (previewImage) URL.revokeObjectURL(previewImage);
+      if (previewImage && !previewImage.startsWith('http')) URL.revokeObjectURL(previewImage);
       setPreviewImage(URL.createObjectURL(file));
     }
   };
 
   const removeSelectedImage = () => {
     setNewCategoryFile(null);
-    if (previewImage) URL.revokeObjectURL(previewImage);
+    if (previewImage && !previewImage.startsWith('http')) URL.revokeObjectURL(previewImage);
     setPreviewImage(null);
   };
 
@@ -94,13 +103,21 @@ export default function CategoryClient({ initialCategories }: CategoryClientProp
     setIsSubmitting(true);
     setSubmitError(null);
 
-    const formData = new FormData();
-    formData.append('name', newCategoryName);
-    if (newCategoryFile) {
-      formData.append('image', newCategoryFile);
-    }
-
     try {
+      // 🟢 FormData এর বদলে JSON Payload তৈরি করা হচ্ছে
+      let imageBase64 = null;
+      if (newCategoryFile) {
+        imageBase64 = await convertFileToBase64(newCategoryFile);
+      }
+
+      const payload: any = {
+        name: newCategoryName,
+      };
+
+      if (imageBase64) {
+        payload.image = imageBase64; // Base64 ইমেজ ব্যাকএন্ডে পাঠানো হচ্ছে
+      }
+
       const url = editingCategory 
         ? `/api/categories/${editingCategory._id}` 
         : '/api/categories';
@@ -110,9 +127,10 @@ export default function CategoryClient({ initialCategories }: CategoryClientProp
       const res = await fetch(url, {
         method: method,
         headers: {
+          'Content-Type': 'application/json', // 🟢 JSON হেডার
           'Authorization': `Bearer ${token}`
         },
-        body: formData,
+        body: JSON.stringify(payload), // 🟢 JSON হিসেবে পাঠানো হচ্ছে
       });
 
       const data = await res.json();
@@ -121,10 +139,10 @@ export default function CategoryClient({ initialCategories }: CategoryClientProp
 
       if (editingCategory) {
         setCategories(prev => prev.map(cat => cat._id === editingCategory._id ? data.data : cat));
-        alert("Category updated successfully!");
+        toast.success("Category updated successfully!");
       } else {
         setCategories(prev => [...prev, data.data]);
-        alert("Category created successfully!");
+        toast.success("Category created successfully!");
       }
 
       handleDialogOpenChange(false);
@@ -157,7 +175,7 @@ export default function CategoryClient({ initialCategories }: CategoryClientProp
         if (!res.ok) throw new Error(data.message || 'Delete failed');
 
         setCategories(prev => prev.filter(cat => cat._id !== id));
-        alert("Category deleted successfully!");
+        toast.success("Category deleted successfully!");
 
       } catch (error: any) {
           alert(error.message);
@@ -168,7 +186,7 @@ export default function CategoryClient({ initialCategories }: CategoryClientProp
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
         <h2 className="text-3xl font-bold text-gray-900">Manage Categories</h2>
-        <Button onClick={() => handleDialogOpenChange(true)} className="bg-green-600 hover:bg-green-700">
+        <Button onClick={() => handleDialogOpenChange(true)} className="bg-emerald-600 hover:bg-emerald-700">
           <PlusCircle className="mr-2 h-4 w-4" />
           Add New Category
         </Button>
@@ -208,7 +226,7 @@ export default function CategoryClient({ initialCategories }: CategoryClientProp
                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleEditClick(category)}>
                             <Edit className="h-4 w-4" />
                          </Button>
-                         <Button variant="ghost" size="icon" className="h-8 w-8 text-red-500 hover:text-red-700" onClick={() => handleDeleteCategory(category._id)}>
+                         <Button variant="ghost" size="icon" className="h-8 w-8 text-red-500 hover:text-red-700 hover:bg-red-50" onClick={() => handleDeleteCategory(category._id)}>
                             <Trash2 className="h-4 w-4" />
                          </Button>
                       </div>
@@ -248,19 +266,18 @@ export default function CategoryClient({ initialCategories }: CategoryClientProp
               <div className="space-y-2">
                  <Label>Category Image</Label>
                  {previewImage ? (
-                  <div className="relative w-full h-40 border rounded-md overflow-hidden">
-                    {/* ✅ FIX: Next.js Image Component */}
+                  <div className="relative w-full h-40 border rounded-md overflow-hidden bg-zinc-50">
                     <Image
                       src={previewImage}
                       alt="Preview"
                       fill={true}
-                      style={{ objectFit: 'cover' }}
+                      style={{ objectFit: 'contain' }}
                     />
                     <Button
                       type="button"
                       variant="destructive"
                       size="icon"
-                      className="absolute top-2 right-2 h-7 w-7 rounded-full"
+                      className="absolute top-2 right-2 h-7 w-7 rounded-full shadow-md"
                       onClick={removeSelectedImage}
                     >
                       <X className="h-4 w-4" />
@@ -269,11 +286,11 @@ export default function CategoryClient({ initialCategories }: CategoryClientProp
                 ) : (
                   <Label 
                     htmlFor="image-upload"
-                    className="flex flex-col items-center justify-center w-full h-40 border-2 border-dashed rounded-md cursor-pointer hover:bg-gray-50"
+                    className="flex flex-col items-center justify-center w-full h-40 border-2 border-dashed border-zinc-200 rounded-md cursor-pointer hover:bg-zinc-50 transition-colors"
                   >
                     <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                      <UploadCloud className="h-10 w-10 text-gray-400 mb-2" />
-                      <p className="mb-2 text-sm text-gray-500"><span className="font-semibold">Click to upload</span></p>
+                      <UploadCloud className="h-10 w-10 text-emerald-600 mb-2" />
+                      <p className="mb-2 text-sm text-gray-500"><span className="font-semibold">Click to upload image</span></p>
                     </div>
                     <Input id="image-upload" type="file" className="hidden" onChange={handleFileChange} accept="image/*" />
                   </Label>
@@ -285,7 +302,7 @@ export default function CategoryClient({ initialCategories }: CategoryClientProp
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => handleDialogOpenChange(false)} disabled={isSubmitting}>Cancel</Button>
-              <Button type="submit" className="bg-green-600" disabled={isSubmitting}>
+              <Button type="submit" className="bg-emerald-600 hover:bg-emerald-700 text-white" disabled={isSubmitting}>
                 {isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processing...</> : (editingCategory ? "Update Category" : "Create Category")}
               </Button>
             </DialogFooter>
